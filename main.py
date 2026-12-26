@@ -1147,7 +1147,21 @@ def menu():
         [("🔐 Secret", "section:secret"), ("🧪 Тесты", "section:tests")],
         [("📊 Статус", "status"), ("⏹ Остановить всех", "stop")],
         [("📈 Ресурсы хостинга", "resources"), ("⚙️ Настройки", "settings")],
+        [("👴 Пройти Дядю Славу", "slava:start")],
     ])
+
+
+async def start_slava(update, context):
+    """Кнопка главного меню: включает прохождение и открывает обычный запуск «Авто»."""
+    if running(context):
+        await show_screen(update, "Сначала остановите запущенные RakBot.", reply_markup=menu())
+        return
+    try:
+        save_settings(tutorial=True)
+    except OSError:
+        await show_screen(update, "Не удалось сохранить настройки.", reply_markup=menu())
+        return
+    await begin_mode(update, context, "auto")
 
 
 async def show_section(update, context, section):
@@ -4016,6 +4030,8 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     context.args = []
     if action == "menu":
         await start(update, context)
+    elif action == "slava:start":
+        await start_slava(update, context)
     elif action == "dodge:menu":
         await show_dodge_menu(update, context)
     elif action == "dodge:start":
