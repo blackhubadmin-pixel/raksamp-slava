@@ -6,6 +6,7 @@ import re
 import struct
 import threading
 import time
+from collections import deque
 from pathlib import Path
 
 from . import quest
@@ -38,12 +39,17 @@ class UncleSlava:
         self.packets, self.rpcs, self._log = packet_builder, rpc_builder, log
         self.lock = threading.RLock()
         self._halt = threading.Event()
+        self.journal = deque(maxlen=150)  # переживает переподключения
+        self.beat_at = 0.0
         self.thread = None
         self.reset()
 
     # ---- интерфейс, который ожидает quest.py ----
     def log(self, text):
-        self._log(text)
+        line = f"{time.strftime('%H:%M:%S')} {str(text)[:400]}"
+        with self.lock:
+            self.journal.append(line)
+        self._log(line)
 
     def send_br_rpc(self, rpc_id, payload):
         name = "picked_up_pickup" if rpc_id == BrRpc.PICKED_UP_PICKUP else "picked_up_interact"
@@ -98,8 +104,9 @@ class UncleSlava:
         return bool(self.state["final_reward_seen"])
 
     def status(self):
-        return {"stage": self.state["stage"], "total": len(quest.GOALS),
-                "goal": self.state["goal"], "done": self.done}
+        with self.lock:
+            return {"stage": self.state["stage"], "total": len(quest.GOALS),
+                    "goal": self.state["goal"], "done": self.done, "log": list(self.journal)}
 
     # ---- входящие события ----
     def attach(self, emitter):
@@ -113,11 +120,12 @@ class UncleSlava:
             self.checkpoint = None
 
         def on_disconnect(api):
+            self.log(f"[UNCLE] связь закрыта на этапе {self.state['stage']}: {self.state['goal']}")
             self.reset()
 
         emitter.on("onReceiveJSON", sync=True)(lambda api, gui, data: self.on_json(gui, data))
         emitter.on("onShowDialog", sync=True)(
-            lambda api, dialog_id, style, title, info, *_: self.on_dialog(title, info))
+            lambda api, dialog_id, style, title, info, *_: self.on_dialog(title, info, style))
         emitter.on("OnFreeze", sync=True)(on_freeze)
         emitter.on("OnSetCheckpoint", sync=True)(on_checkpoint)
         emitter.on("OnDisableCheckpoint", sync=True)(on_checkpoint_off)
@@ -128,12 +136,14 @@ class UncleSlava:
             with self.lock:
                 self.events["OnPacketBRReceive"]({"screen": {"interface_id": interface_id, "json": data}})
 
-    def on_dialog(self, title, info):
+    def on_dialog(self, title, info, style=None):
         def clean(value):
             return re.sub(r"\{[0-9A-Fa-f]{6,8}\}", "", str(value or ""))
         with self.lock:
+            self.log(f"[UNCLE] диалог: {clean(title)!r} | {clean(info)[:200]!r}")
             self.events["OnRpcBRReceive"](BrRpc.SCR_DIALOG_BOX,
-                                          {"dialog_title": clean(title), "dialog_info": clean(info)})
+                                          {"dialog_title": clean(title), "dialog_info": clean(info),
+                                           "dialog_style": style})
 
     # ---- такт ----
     def tick(self, now):
@@ -163,6 +173,11 @@ class UncleSlava:
             state["job"] = False
             if stage and api.getbottargetposition() is not None:
                 api.StopMoveToCoord()
+        if now - self.beat_at >= 15:
+            self.beat_at = now
+            position = ", ".join(f"{v:.1f}" for v in api.getbotposition())
+            self.log(f"[UNCLE] этап {stage} | {sync} | interior {interior} | позиция {position}"
+                     f" | заморожен {self.frozen} | пикапов {len(state['pickups'])}")
         if not state["paused"] and not self.frozen and not self.done:
             self.act(stage, sync, interior, now)
 
@@ -272,10 +287,21 @@ class UncleSlava:
                 if self.walk(door, 1.0) and self.every(now, 5.0):
                     self.press_pickup()
             return
-        if not self.walk(CASHIER, 1.2) or self.state["medkit_sent_at"] or self.state["reply"]:
+        if not self.walk(CASHIER, 1.2) or self.state["reply"]:
             return
-        # Пикап кассы rip жмёт сам; если диалога нет 8 секунд — открываем командой.
-        if now - self.since > 8 and self.every(now, 8.0):
+        sent = self.state["medkit_sent_at"]
+        if sent:
+            if now - sent > 10:  # цель не сменилась: покупка не прошла, пробуем ещё раз
+                self.log("[UNCLE] покупка не подтверждена, повторяю")
+                self.state["medkit_sent_at"] = self.state["shop_dialog_at"] = 0.0
+                self.state["repeat_pickup_count"] = 0
+            return
+        # У rip на этапе 18 пикап запускал человек командой tutorial_pickup.
+        if not self.state["repeat_pickup"]:
+            self.command("tutorial_pickup")
+            self.state["repeat_pickup"] = True
+        if now - self.since > 3 and self.every(now, 6.0):
+            self.log(f"[UNCLE] этап {stage}: открываю меню магазина командой /buy")
             self.api.sendchat("/buy")
 
     def enter_car(self, now):

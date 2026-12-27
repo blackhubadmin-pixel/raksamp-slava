@@ -68,3 +68,17 @@ class UncleTest(unittest.TestCase):
         for name in os.listdir(os.path.dirname(quest.__file__)):
             if name.endswith(".bin"):
                 self.assertGreater(len(quest.load_car_route(name)), 100, name)
+
+    def test_repair_kit_is_bought_without_cashier_pickup(self):
+        self.player.update_position(*pilot.CASHIER)
+        self.api.getbotinterior.return_value = 1
+        clock = [100.0]
+        with mock.patch("time.monotonic", lambda: clock[0]):
+            self.goal("Купить ремонтный набор")
+            self.api.sendchat.side_effect = lambda _: self.uncle.on_dialog(
+                "Магазин 24/7", "1. Аптечка\t300 руб\n2. Ремонтный набор\t400 руб", 2)
+            for _ in range(300):
+                clock[0] += pilot.TICK
+                self.uncle.tick(clock[0])
+        replies = [c.args[1] for c in self.session.send_json.call_args_list if c.args[0] == 10]
+        self.assertEqual(replies, [{"r": 1, "i": "2. Ремонтный набор", "l": 1}])

@@ -3715,6 +3715,9 @@ async def logs_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     body = "\n".join(events) if events else "Событий пока нет."
     if isinstance(cbt2_info, dict) and cbt2_info.get("enabled"):
         body += "\n\n— автопрокачка CBT2 —\n" + format_cbt2_upgrade_log(cbt2_info)
+    uncle = status.get("uncle")
+    if isinstance(uncle, dict) and uncle.get("log"):
+        body += "\n\n— Дядя Слава —\n" + "\n".join(uncle["log"][-60:])
     if engine_log:
         body += "\n\n— журнал движка (рукопожатие/сеть) —\n" + "\n".join(engine_log)
     number = next(number for number, item in entries.items() if item is entry)

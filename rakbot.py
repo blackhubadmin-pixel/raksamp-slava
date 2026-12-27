@@ -3862,7 +3862,7 @@ def worker(profile, mode, tutorial=False, tutorial_test=False, *,
             if uncle is not None:
                 uncle.stop()
             uncle = UncleSlava(bot.session, bot.api, PacketBuilder, RPCBuilder,
-                               lambda text: events.append(clean(text)))
+                               lambda text: None)
             uncle.attach(emitter)
             uncle.start()
         connected_ok = bot.api.connect()

@@ -2,6 +2,7 @@
 
 from bisect import bisect_right
 import math
+import re
 import struct
 import time
 from pathlib import Path
@@ -57,6 +58,18 @@ def load_car_route(filename="tutorial_car_route.bin"):
     return route
 
 
+def find_item(dialog, name):
+    """(номер строки, текст первой колонки) для товара или None."""
+    rows = str(dialog.get("dialog_info") or "").replace("\r\n", "\n").split("\n")
+    if dialog.get("dialog_style") == 5:
+        rows = rows[1:]  # заголовок таблицы
+    for index, row in enumerate(rows):
+        cell = row.split("\t")[0].strip()
+        if re.sub(r"^\d+[.)]\s*", "", cell).casefold().startswith(name):
+            return index, cell
+    return None
+
+
 def setup(api, events):
     routes = {7: load_car_route(), 12: load_car_route("tutorial_styling_route.bin"),
               13: load_car_route("tutorial_fuel_route.bin"),
@@ -77,7 +90,7 @@ def setup(api, events):
              "onfoot_pos": None, "near_pickup_since": 0.0,
              "shop_notice_due": 0.0, "shop_status_due": 0.0,
              "shop_status_count": 0, "medkit_sent_at": 0.0,
-             "medkit_hint_seen": False, "medkit_wait_reported": False,
+             "medkit_hint_seen": False, "medkit_wait_reported": False, "shop_dialog_at": 0.0,
              "skip_trip_due": 0.0, "skip_trip_accepted": False,
              "skip_warp_due": 0.0, "lost_car_since": 0.0, "lost_car_fallback": False,
              "reward_open_due": 0.0,
@@ -166,7 +179,8 @@ def setup(api, events):
             api.log("[TUTORIAL] reward screen requested")
         if state["reply"] and not state["paused"] and time.monotonic() >= state["due"]:
             gui, data, label, stage = state["reply"]
-            if label in ("medkit purchase", "repair purchase") and state["repeat_pickup_count"] < 5:
+            if (label in ("medkit purchase", "repair purchase") and state["repeat_pickup_count"] < 5
+                    and time.monotonic() - state["shop_dialog_at"] < 3.0):
                 state["due"] = time.monotonic() + 0.3
             else:
                 state["reply"] = None
@@ -228,6 +242,7 @@ def setup(api, events):
                 state["shop_status_due"] = time.monotonic() + 1.2 if state["stage"] in (8, 18) else 0.0
                 state["shop_status_count"] = 0
                 state["medkit_sent_at"] = 0.0
+                state["shop_dialog_at"] = 0.0
                 state["medkit_hint_seen"] = False
                 state["medkit_wait_reported"] = False
                 api.log(f"[TUTORIAL] goal {state['stage']}: {goal}")
@@ -416,12 +431,17 @@ def setup(api, events):
                 schedule(10, {"r": 1, "i": "1.", "l": 0}, 0.8, "tutorial car")
         elif rpc_id == BrRpc.SCR_DIALOG_BOX and state["stage"] in (8, 18) and not state["medkit_sent_at"]:
             dialog = parse_show_dialog(payload)
-            item = "2. Аптечка" if state["stage"] == 8 else "6. Ремонтный набор"
-            if dialog and "Магазин 24/7" in dialog["dialog_title"] and item in dialog["dialog_info"]:
+            found = (find_item(dialog, "аптечка" if state["stage"] == 8 else "ремонтный набор")
+                     if dialog and "магазин 24/7" in dialog["dialog_title"].casefold() else None)
+            if dialog and not found:
+                api.log(f"[TUTORIAL] в меню нет нужного товара: {dialog['dialog_title']!r} {dialog['dialog_info']!r}")
+            if found:
+                index, item = found
                 if state["stage"] == 8:
                     state["shop_notice_due"] = time.monotonic() + 0.36
                 state["repeat_pickup"] = True
-                schedule(10, {"r": 1, "i": item, "l": 1 if state["stage"] == 8 else 5},
+                state["shop_dialog_at"] = state["shop_dialog_at"] or time.monotonic()
+                schedule(10, {"r": 1, "i": item, "l": index},
                          1.42, "medkit purchase" if state["stage"] == 8 else "repair purchase")
                 send_repeat_pickup()
         elif rpc_id == BrRpc.SCR_DIALOG_BOX and state["stage"] == 16:
