@@ -1207,34 +1207,21 @@ _FIRST_NAMES = (
     "Leonid", "Maksim", "Matvey", "Mikhail", "Nikita", "Nikolay", "Oleg", "Pavel",
     "Petr", "Roman", "Ruslan", "Sergey", "Stepan", "Timofey", "Fedor", "Yuriy", "Yaroslav",
 )
-_SURNAMES = (
-    "Abramov", "Avdeev", "Alekseev", "Andreev", "Antonov", "Afanasyev", "Baranov",
-    "Belov", "Belyaev", "Bogdanov", "Borisov", "Vasilev", "Vinogradov", "Volkov",
-    "Voronin", "Vorobev", "Gavrilov", "Gerasimov", "Golubev", "Gorbunov",
-    "Gromov", "Davydov", "Danilov", "Demidov", "Denisov", "Dmitriev", "Dorofeev",
-    "Egorov", "Ermakov", "Zhukov", "Zaitsev", "Zakharov", "Zimin", "Zorin",
-    "Ivanov", "Ignatov", "Ilyin", "Isakov", "Kalinin", "Karpov", "Kiselev",
-    "Klimov", "Kozlov", "Kolesnikov", "Komarov", "Korolev", "Kotov", "Krylov",
-    "Kudryavtsev", "Kuzmin", "Kuznetsov", "Kulikov", "Lebedev", "Leonov", "Loginov",
-    "Makarov", "Markov", "Matveev", "Medvedev", "Melnikov", "Mironov", "Morozov",
-    "Nazarov", "Nikitin", "Nikolaev", "Novikov", "Orlov", "Osipov", "Pavlov",
-    "Panov", "Petrov", "Popov", "Romanov", "Ryabov", "Savin", "Semenov",
-    "Sergeev", "Smirnov", "Sokolov", "Sorokin", "Stepanov", "Suvorov", "Tarasov",
-    "Tikhonov", "Tkachev", "Titov", "Fedorov", "Filippov", "Frolov", "Kharitonov",
-    "Khromov", "Tsvetkov", "Chernov", "Shestakov", "Shirokov", "Shubin", "Yakovlev",
-)
+
+
+def _random_surname():
+    consonants, vowels = "BDGKLMNPRSTVZ", "aeiou"
+    stem = secrets.choice(consonants) + secrets.choice(vowels).lower() + secrets.choice(consonants).lower()
+    stem += secrets.choice(vowels) + secrets.choice(consonants).lower()
+    return stem + secrets.choice(("ov", "ev", "in", "enko", "sky", "uk"))
 
 
 def random_nick(ip, port, used):
-    surnames = len(_SURNAMES)
-    total = len(_FIRST_NAMES) * surnames
-    start = secrets.randbelow(total)
-    for offset in range(total):
-        first, last = divmod((start + offset) % total, surnames)
-        nick = f"{_FIRST_NAMES[first]}_{_SURNAMES[last]}"
-        if nick.casefold() not in used and not profile_path(ip, port, nick).exists():
+    for _ in range(10000):
+        nick = f"{secrets.choice(_FIRST_NAMES)}_{_random_surname()}"
+        if len(nick) <= 20 and nick.casefold() not in used and not profile_path(ip, port, nick).exists():
             return nick
-    raise ValueError("Все сочетания имён и фамилий для этого сервера уже заняты")
+    raise ValueError("Не удалось подобрать свободный ник")
 
 
 def get_profile(ip, port, nick, password=None, *, root_dir=None):

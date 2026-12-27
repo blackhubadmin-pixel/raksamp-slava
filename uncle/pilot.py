@@ -65,7 +65,6 @@ class UncleSlava:
         if self.state["route_done"] and position == self.last_frame:
             return  # маршрут кончился, дальше синхронизацию ведёт движок
         self.session.sync.enabled = False
-        self.muted = True
         self.frame_at = time.monotonic()
         self.last_frame = position
         self.session.players.bot.update_position(*position)
@@ -79,8 +78,7 @@ class UncleSlava:
             self.stage = -1
             self.since = self.next_action = self.frame_at = 0.0
             self.step = self.car = self.path = None
-            self.last_frame = self.interior = None
-            self.muted = False
+            self.last_frame = self.interior = self.parked = None
             self.frozen = False
             self.checkpoint = None
 
@@ -161,13 +159,16 @@ class UncleSlava:
         self.events["OnPacketBRReceive"]({})  # таймеры ответов
         sync = api.getbotsyncstate()
         if sync == "vehicle":
+            self.parked = api.getbotposition()  # где окажется машина после выхода
             if not self.frozen:
                 self.events["OnPacketSAMPReceive"]({"body": self.packets.vehicle_sync(bot)})
         elif sync == "onfoot":
             self.events["OnPacketSAMPReceive"]({"body": self.packets.player_sync(bot)})
-        if self.muted and now - self.frame_at > 0.5:
-            self.muted = False
-            self.session.sync.enabled = True
+        # Движок включает синхронизацию только после RPC spawn, а в обучении его может не быть.
+        # Пришло задание — мы уже в игре; до этого не трогаем (иначе ломается подключение).
+        if state["stage"] and not self.session.sync.enabled and now - self.frame_at > 0.5:
+            self.session.sync.start()
+            self.log("[UNCLE] синхронизация игрока включена")
 
         stage = state["stage"]
         if stage != self.stage:
@@ -310,14 +311,15 @@ class UncleSlava:
     def enter_car(self, now):
         position = self.api.getbotposition()
         cars = self.api.getallvehicles()
-        if self.car not in cars:
+        if self.parked is None and self.car not in cars:
             near = sorted((math.dist(position, (c["x"], c["y"], c["z"])), vid)
                           for vid, c in cars.items())
             if not near or near[0][0] > 40:
                 return
             self.car = near[0][1]
-        car = cars[self.car]
-        target = (car["x"], car["y"], car["z"])
+        # Позицию своей машины сервер боту не присылает: в списке она остаётся там,
+        # где появилась, поэтому после поездки идём туда, где сами её оставили.
+        target = self.parked or tuple(cars[self.car][k] for k in ("x", "y", "z"))
         if self.walk(target, 2.5) and self.every(now, 6.0):
             if self.api.setbotvehicle(self.car):
                 self.session.players.bot.update_position(*target)

@@ -35,6 +35,8 @@ class UncleTest(unittest.TestCase):
                 if name in c.kwargs.values()]
 
     def test_first_car_route_is_replayed_to_the_end(self):
+        from samp.sync import PlayerSyncScheduler
+        self.session.sync = PlayerSyncScheduler()
         route = quest.load_car_route()
         self.player.set_current_vehicle(7)
         self.player.sync_state = "vehicle"
@@ -59,6 +61,20 @@ class UncleTest(unittest.TestCase):
         self.session.sync = PlayerSyncScheduler()  # как в движке: до входа выключен
         self.uncle.tick(1000.0)
         self.assertFalse(self.session.sync.enabled)
+
+    def test_bot_can_walk_after_first_goal_without_spawn_rpc(self):
+        from samp.sync import PlayerSyncScheduler
+        sync = self.session.sync = PlayerSyncScheduler()
+        sync.session = self.session
+        self.api.getbotposition.side_effect = lambda: (2760.0, -2441.0, 21.8)
+        self.api.getall3dtextlabels.return_value = {}
+        self.api.MoveToCoord.side_effect = lambda *a, **k: self.walked.append(a)
+        self.walked = []
+        self.goal("Подойти к дяде Славе")
+        self.uncle.tick(1000.0)
+        self.uncle.tick(1002.0)
+        self.assertTrue(sync.enabled)
+        self.assertTrue(self.walked)
 
     def test_npc_reply_and_interact_rpc(self):
         self.goal("Подойти к дяде Славе")

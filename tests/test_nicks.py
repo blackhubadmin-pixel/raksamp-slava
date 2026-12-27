@@ -43,21 +43,19 @@ check("json strings inside", main.nick_tokens('{"list": ["A_B C_D"]}') == ["A_B"
       main.nick_tokens('{"list": ["A_B C_D"]}'))
 
 with TemporaryDirectory() as folder, patch.object(rakbot, "DATA", pathlib.Path(folder)):
-    with patch.object(rakbot.secrets, "randbelow", return_value=0):
-        used = {"aleksandr_abramov"}
-        existing = rakbot.profile_path("127.0.0.1", 5125, "Aleksandr_Avdeev")
+    with patch.object(rakbot, "_random_surname", side_effect=["Bakov", "Debin", "Gokuk"]), \
+            patch.object(rakbot.secrets, "choice", return_value="Ivan"):
+        existing = rakbot.profile_path("127.0.0.1", 5125, "Ivan_Debin")
         existing.parent.mkdir(parents=True)
         existing.touch()
-        nick = rakbot.random_nick("127.0.0.1", 5125, used)
-        check("generated name skips reserved nick and existing profile", nick == "Aleksandr_Alekseev", nick)
+        nick = rakbot.random_nick("127.0.0.1", 5125, {"ivan_bakov"})
+        check("generated name skips reserved nick and existing profile", nick == "Ivan_Gokuk", nick)
 
     nicks = set()
-    for _ in range(150):
+    for _ in range(500):
         nick = rakbot.random_nick("127.0.0.1", 5125, nicks)
         nicks.add(nick.casefold())
-        first, last = nick.split("_")
-        assert first in rakbot._FIRST_NAMES and last in rakbot._SURNAMES
-        assert main.parse_nick_lines(nick) == ([nick], None)
-    check("generated batch has 150 valid unique names", len(nicks) == 150)
+        assert len(nick) <= 20 and main.parse_nick_lines(nick) == ([nick], None), nick
+    check("generated batch has 500 valid unique names", len(nicks) == 500)
 
 summary()
