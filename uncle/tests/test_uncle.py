@@ -54,6 +54,12 @@ class UncleTest(unittest.TestCase):
         self.assertEqual(frames[-1][25:37], route[-1][1][25:37])
         self.assertTrue(self.session.sync.enabled)
 
+    def test_does_not_start_sync_during_handshake(self):
+        from samp.sync import PlayerSyncScheduler
+        self.session.sync = PlayerSyncScheduler()  # как в движке: до входа выключен
+        self.uncle.tick(1000.0)
+        self.assertFalse(self.session.sync.enabled)
+
     def test_npc_reply_and_interact_rpc(self):
         self.goal("Подойти к дяде Славе")
         self.player.update_position(*pilot.UNCLE)

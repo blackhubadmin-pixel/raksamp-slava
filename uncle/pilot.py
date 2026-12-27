@@ -65,6 +65,7 @@ class UncleSlava:
         if self.state["route_done"] and position == self.last_frame:
             return  # маршрут кончился, дальше синхронизацию ведёт движок
         self.session.sync.enabled = False
+        self.muted = True
         self.frame_at = time.monotonic()
         self.last_frame = position
         self.session.players.bot.update_position(*position)
@@ -79,6 +80,7 @@ class UncleSlava:
             self.since = self.next_action = self.frame_at = 0.0
             self.step = self.car = self.path = None
             self.last_frame = self.interior = None
+            self.muted = False
             self.frozen = False
             self.checkpoint = None
 
@@ -163,7 +165,8 @@ class UncleSlava:
                 self.events["OnPacketSAMPReceive"]({"body": self.packets.vehicle_sync(bot)})
         elif sync == "onfoot":
             self.events["OnPacketSAMPReceive"]({"body": self.packets.player_sync(bot)})
-        if not self.session.sync.enabled and now - self.frame_at > 0.5:
+        if self.muted and now - self.frame_at > 0.5:
+            self.muted = False
             self.session.sync.enabled = True
 
         stage = state["stage"]

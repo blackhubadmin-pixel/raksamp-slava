@@ -1694,7 +1694,7 @@ def worker(profile, mode, tutorial=False, tutorial_test=False, *,
     @emitter.on("onShowChat", sync=True)
     def on_chat(api, message):
         _check_auth_password_rejection(api, message)
-        settled_idle = bool(world_seen and not tutorial and not cbt2_auto.is_active())
+        settled_idle = bool(world_seen and not tutorial and not uncle_enabled and not cbt2_auto.is_active())
         with lock:
             if not world_seen and not auth_opened and is_client_update_notice(message):
                 record_failure("client_update_required", "client_join",
@@ -3348,8 +3348,8 @@ def worker(profile, mode, tutorial=False, tutorial_test=False, *,
                             api.StopMoveToCoord()
                         except Exception:
                             pass
-                        api.session._bbot_need_world_sync = bool(tutorial)
-                        _set_session_fps(api.session, 25 if tutorial else (6 if getattr(api.session, "_bbot_in_world", False) else 15))
+                        api.session._bbot_need_world_sync = bool(uncle_enabled)
+                        _set_session_fps(api.session, 25 if uncle_enabled else (6 if getattr(api.session, "_bbot_in_world", False) else 15))
                     else:
                         repeat_target = None
                         api.session._bbot_repeat_active = False
@@ -3658,7 +3658,7 @@ def worker(profile, mode, tutorial=False, tutorial_test=False, *,
                 cbt2_auto.failed_stage,
                 cbt2_auto.trace_seq,
             )
-        settled_idle = bool(in_world and not cbt2_auto.is_active())
+        settled_idle = bool(in_world and not uncle_enabled and not cbt2_auto.is_active())
         if bot is not None and hasattr(bot, "session"):
             prev_settled = getattr(bot.session, "_bbot_in_world", False)
             bot.session._bbot_in_world = settled_idle
